@@ -5,8 +5,7 @@ import { LogoMark } from "./wordmark";
 import { Reveal } from "./reveal";
 
 /**
- * Building blocks for the stand-alone feature pages (Our story, the Doctor
- * Bird, What sea moss is). Same visual language as the homepage's "By the
+ * Building blocks for the stand-alone feature pages (Our story, Sea Moss 101). Same visual language as the homepage's "By the
  * numbers" panel and "Our commitment" section: deep teal with a blueprint
  * grid, mono labels with a live dot, coral accents, and a coral strip with
  * teal cards to move on to the next page.
@@ -90,18 +89,18 @@ const pages = [
     icon: Leaf,
   },
   {
-    href: "/doctor-bird",
-    eyebrow: "The bird on every jar",
-    title: "Meet the Doctor Bird",
-    copy: "The hummingbird found only in Jamaica, and why it's on our label.",
-    icon: Spark,
-  },
-  {
     href: "/sea-moss",
     eyebrow: "Sea Moss 101",
     title: "A whole food from the sea",
     copy: "What sea moss is, why its minerals matter, and how to take it.",
     icon: Wave,
+  },
+  {
+    href: "/natures-wisdom",
+    eyebrow: "Nature's Wisdom",
+    title: "Every fruit, herb and root",
+    copy: "What's in each jar, what it's best for, and why it's there.",
+    icon: Spark,
   },
 ] as const;
 

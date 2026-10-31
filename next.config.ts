@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
 
       // "What sea moss is" was folded into Sea Moss 101.
       { source: "/what-is-sea-moss", destination: "/sea-moss", permanent: true },
+
+      // About us and Meet the Doctor Bird were folded into Our story.
+      { source: "/about", destination: "/our-story", permanent: true },
+      { source: "/doctor-bird", destination: "/our-story#doctor-bird", permanent: true },
     ];
   },
 };

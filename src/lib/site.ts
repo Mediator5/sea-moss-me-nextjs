@@ -35,14 +35,11 @@ export const nav: readonly NavItem[] = [
   { label: "Shop", href: "/products" },
   {
     label: "About",
-    href: "/about",
+    href: "/our-story",
     children: [
       { label: "Our Story", href: "/our-story" },
-      { label: "Meet the Doctor Bird", href: "/doctor-bird" },
-      { label: "About Us", href: "/about" },
       { label: "Sea Moss 101", href: "/sea-moss" },
       { label: "Nature's Wisdom", href: "/natures-wisdom" },
-      { label: "Blog", href: "/blog" },
     ],
   },
   { label: "FAQ", href: "/faq" },
