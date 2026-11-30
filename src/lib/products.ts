@@ -187,8 +187,8 @@ export const findSize = (sizeId: string, list: Product[] = products) => {
  */
 export const DELIVERY = {
   /** Cents. */
-  fee: 599,
+  fee: 999,
   /** Orders at or above this subtotal deliver free. Cents. */
-  freeOver: 7200,
+  freeOver: 9000,
   area: "Broward & Dade County",
 } as const;

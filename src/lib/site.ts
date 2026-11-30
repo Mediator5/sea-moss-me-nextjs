@@ -43,7 +43,7 @@ export const nav: readonly NavItem[] = [
 ];
 
 export const announcements = [
-  "Free local delivery on orders over $72",
+  "Free local delivery on orders over $90",
   "Delivering across Broward & Dade County",
   "100% organic · Wildcrafted in Jamaica",
   "Small-batch made · No fillers, ever",
