@@ -1,5 +1,4 @@
-import { formatPrice, type CartTotals } from "./cart";
-import { BUNDLE } from "./products";
+import { estimateOrder, formatPrice, type CartTotals } from "./cart";
 import { site } from "./site";
 
 export type OrderDetails = {
@@ -41,11 +40,8 @@ export function orderText(ref: string, d: OrderDetails, totals: CartTotals) {
     lines,
     "",
     `  Subtotal        ${formatPrice(totals.subtotal)}`,
-    totals.discount > 0
-      ? `  Bundle discount −${formatPrice(totals.discount)}  (${BUNDLE.discountPct}% on ${totals.jars} jars)`
-      : null,
-    `  Delivery        ${totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}`,
-    `  TOTAL           ${formatPrice(totals.total)}`,
+    `  Delivery        ${estimateOrder(totals).delivery === 0 ? "Free" : formatPrice(estimateOrder(totals).delivery)}`,
+    `  TOTAL           ${formatPrice(estimateOrder(totals).total)}`,
     "",
     "CUSTOMER",
     `  Name     ${d.name}`,
@@ -110,13 +106,8 @@ export function orderHtml(ref: string, d: OrderDetails, totals: CartTotals) {
 
         <table style="width:100%;border-collapse:collapse;margin-top:14px">
           ${row("Subtotal", formatPrice(totals.subtotal))}
-          ${
-            totals.discount > 0
-              ? row(`Bundle discount (${BUNDLE.discountPct}%)`, `− ${formatPrice(totals.discount)}`)
-              : ""
-          }
-          ${row("Delivery", totals.shipping === 0 ? "Free" : formatPrice(totals.shipping))}
-          ${row("Total", formatPrice(totals.total), true)}
+          ${row("Delivery", estimateOrder(totals).delivery === 0 ? "Free" : formatPrice(estimateOrder(totals).delivery))}
+          ${row("Total", formatPrice(estimateOrder(totals).total), true)}
         </table>
 
         <h3 style="margin:26px 0 8px;color:#05454c;font-size:15px">Customer</h3>
@@ -163,7 +154,7 @@ export function customerAckText(ref: string, d: OrderDetails, totals: CartTotals
     "HERE'S WHAT YOU ASKED FOR",
     lines,
     "",
-    `  Total (estimated)  ${formatPrice(totals.total)}`,
+    `  Total (estimated)  ${formatPrice(estimateOrder(totals).total)}`,
     "",
     "WHAT HAPPENS NEXT",
     "  We'll reply within one business day to confirm availability, a delivery",
@@ -211,7 +202,7 @@ export function customerAckHtml(ref: string, d: OrderDetails, totals: CartTotals
           <tr>
             <td style="padding:14px 0;font-size:17px;color:#05454c"><strong>Estimated total</strong></td>
             <td style="padding:14px 0;text-align:right;font-size:19px;font-weight:700;color:#05454c">${formatPrice(
-              totals.total,
+              estimateOrder(totals).total,
             )}</td>
           </tr>
         </table>

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ingredientLibrary, ingredientsForProduct } from "@/lib/ingredients";
-import { products } from "@/lib/products";
 import { formatPrice } from "@/lib/cart";
+import { useLiveProducts } from "./catalog-provider";
 import { QuickAdd } from "./add-to-cart";
 import { ArrowRight } from "./icons";
 import { IngredientCard } from "./ingredient-explorer";
@@ -16,6 +16,7 @@ import { ProductThumb } from "./product-shot";
  * as the full Nature's Wisdom library, with the jar itself one tap from the cart.
  */
 export function JarIngredients() {
+  const products = useLiveProducts();
   const [slug, setSlug] = useState(products[0].slug);
   const product = products.find((p) => p.slug === slug) ?? products[0];
   const inJar = ingredientsForProduct(product.slug);

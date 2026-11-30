@@ -10,8 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import { priceCart, type CartLine, type CartTotals } from "@/lib/cart";
+import { useLiveProducts } from "./catalog-provider";
 
 const STORAGE_KEY = "sea-moss-me:cart:v1";
+/** The Shopify cart id of the last checkout this browser started. */
+export const SHOPIFY_CART_KEY = "sea-moss-me:shopify-cart:v1";
 
 type CartContextValue = {
   lines: CartLine[];
@@ -59,6 +62,34 @@ export function CartProvider({ children }: { children: ReactNode }) {
       /* private mode / blocked storage — start empty */
     }
     setReady(true);
+
+    // Came back from a Shopify checkout? Shopify retires a cart once it has
+    // been paid for, so if the cart we handed over no longer exists the order
+    // went through and this cart should be emptied. If it still exists the
+    // customer backed out of checkout, and keeps their cart.
+    let pending: string | null = null;
+    try {
+      pending = window.localStorage.getItem(SHOPIFY_CART_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (pending) {
+      fetch("/api/shopify/cart-status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: pending }),
+      })
+        .then((res) => (res.ok ? (res.json() as Promise<{ open?: boolean }>) : null))
+        .then((data) => {
+          if (data && data.open === false) {
+            setLines([]);
+            window.localStorage.removeItem(SHOPIFY_CART_KEY);
+          }
+        })
+        .catch(() => {
+          /* offline — try again next visit */
+        });
+    }
   }, []);
 
   useEffect(() => {
@@ -112,7 +143,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => setLines([]), []);
 
-  const totals = useMemo(() => priceCart(lines), [lines]);
+  const live = useLiveProducts();
+  const totals = useMemo(() => priceCart(lines, live), [lines, live]);
 
   const value = useMemo(
     () => ({

@@ -1,0 +1,1254 @@
+diff --git a/.env.example b/.env.example
+index 2c11416..71db80c 100644
+--- a/.env.example
++++ b/.env.example
+@@ -14,11 +14,22 @@ NEXT_PUBLIC_SITE_URL=https://seamossme.com
+ 
+ 
+ # --- Checkout mode ---------------------------------------------------------
+-# "request" = the cart hands off to the order request form at /checkout, and
+-#             the order arrives by email. No payment is taken. (current setup)
+-# "stripe"  = the cart creates a Stripe Checkout session instead, and takes
+-#             card payment. Needs STRIPE_SECRET_KEY below.
+-NEXT_PUBLIC_CHECKOUT_MODE=request
++# "shopify" = the cart hands off to Shopify checkout, which takes payment and
++#             works out delivery, discounts and tax. Needs the Shopify values
++#             below.
++# "request" = the older order request form at /checkout. The order arrives by
++#             email and no payment is taken. Fallback only.
++NEXT_PUBLIC_CHECKOUT_MODE=shopify
++
++
++# --- Shopify (Storefront API) ----------------------------------------------
++# Shopify admin -> Sales channels -> Headless -> your storefront -> Storefront
++# API -> "Public access token". The domain is the store's .myshopify.com one.
++# Prices, product photos and stock are read from Shopify with these; products
++# are matched by handle (alkaline-me, beets-and-berry-me, golden-me,
++# tropical-me), so keep the Shopify handles the same as the site's URLs.
++SHOPIFY_STORE_DOMAIN=rmh1dg-zh.myshopify.com
++SHOPIFY_STOREFRONT_TOKEN=
+ 
+ 
+ # --- Email: Nodemailer over Google -----------------------------------------
+@@ -52,10 +63,3 @@ MAIL_FROM=Sea Moss Me <info@seamossme.com>
+ 
+ # Optional: silently copy every message to a second inbox.
+ MAIL_BCC=
+-
+-
+-# --- Stripe (optional, for later) ------------------------------------------
+-# Only used when NEXT_PUBLIC_CHECKOUT_MODE=stripe.
+-# Get the key at https://dashboard.stripe.com/apikeys — start with the test
+-# key (sk_test_...) before going live.
+-STRIPE_SECRET_KEY=
+diff --git a/next.config.ts b/next.config.ts
+index b4c94d8..94392c0 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -1,6 +1,12 @@
+ import type { NextConfig } from "next";
+ 
+ const nextConfig: NextConfig = {
++  images: {
++    // Product photos are served from Shopify, so a new photo uploaded in the
++    // Shopify admin shows on the site without a deploy.
++    remotePatterns: [{ protocol: "https", hostname: "cdn.shopify.com", pathname: "/s/files/**" }],
++  },
++
+   async redirects() {
+     return [
+       // The ingredient library was renamed to Nature's Wisdom. Keep the old
+diff --git a/src/app/api/checkout/route.ts b/src/app/api/checkout/route.ts
+index 35b004c..ec94e18 100644
+--- a/src/app/api/checkout/route.ts
++++ b/src/app/api/checkout/route.ts
+@@ -1,116 +1,17 @@
+ import { NextResponse } from "next/server";
+-import { priceCart, type CartLine } from "@/lib/cart";
+-import { BUNDLE } from "@/lib/products";
+-import { site } from "@/lib/site";
+ 
+-export const runtime = "nodejs";
+-
+-function resolveOrigin(req: Request) {
+-  const origin = req.headers.get("origin");
+-  if (origin) return origin;
+-  const host = req.headers.get("host");
+-  if (host) return `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
+-  return site.url;
+-}
+-
+-export async function POST(req: Request) {
+-  let body: { lines?: CartLine[] };
+-  try {
+-    body = await req.json();
+-  } catch {
+-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+-  }
+-
+-  const lines = Array.isArray(body.lines) ? body.lines : [];
+-
+-  // Re-price on the server. The client never decides what anything costs.
+-  const totals = priceCart(lines);
+-  if (totals.jars === 0) {
+-    return NextResponse.json({ error: "Your cart is empty." }, { status: 400 });
+-  }
+-
+-  const secret = process.env.STRIPE_SECRET_KEY;
+-  if (!secret) {
+-    console.warn(
+-      "[checkout] STRIPE_SECRET_KEY is not set — add it to .env.local to enable card payments.",
+-    );
+-    return NextResponse.json(
+-      {
+-        error:
+-          "Card payment isn't available right now. Send us your order by email and we'll take it from there.",
+-      },
+-      { status: 503 },
+-    );
+-  }
+-
+-  try {
+-    const { default: Stripe } = await import("stripe");
+-    const stripe = new Stripe(secret);
+-    const origin = resolveOrigin(req);
+-
+-    const coupon =
+-      totals.discount > 0
+-        ? await stripe.coupons.create({
+-            percent_off: BUNDLE.discountPct,
+-            duration: "once",
+-            name: `Bundle of ${totals.jars} — ${BUNDLE.discountPct}% off`,
+-          })
+-        : null;
+-
+-    const session = await stripe.checkout.sessions.create({
+-      mode: "payment",
+-      line_items: totals.lines.map((line) => ({
+-        quantity: line.qty,
+-        price_data: {
+-          currency: "usd",
+-          unit_amount: line.unitPrice,
+-          product_data: {
+-            name: `${line.name} — ${line.sizeLabel}`,
+-            description: "Wildcrafted organic Jamaican sea moss gel",
+-          },
+-        },
+-      })),
+-      ...(coupon ? { discounts: [{ coupon: coupon.id }] } : { allow_promotion_codes: true }),
+-      shipping_address_collection: {
+-        // Local delivery only — Broward and Dade County.
+-        allowed_countries: ["US"],
+-      },
+-      shipping_options: [
+-        {
+-          shipping_rate_data: {
+-            type: "fixed_amount",
+-            display_name: totals.freeShipping ? "Free local delivery (bundle)" : "Local delivery",
+-            fixed_amount: { amount: totals.shipping, currency: "usd" },
+-            delivery_estimate: {
+-              minimum: { unit: "business_day", value: 1 },
+-              maximum: { unit: "business_day", value: 3 },
+-            },
+-          },
+-        },
+-      ],
+-      phone_number_collection: { enabled: true },
+-      custom_fields: [
+-        {
+-          key: "allergies",
+-          label: { type: "custom", custom: "Allergies or delivery notes" },
+-          type: "text",
+-          optional: true,
+-        },
+-      ],
+-      success_url: `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+-      cancel_url: `${origin}/cart`,
+-    });
+-
+-    if (!session.url) {
+-      return NextResponse.json({ error: "Stripe did not return a checkout URL." }, { status: 502 });
+-    }
+-
+-    return NextResponse.json({ url: session.url });
+-  } catch (err) {
+-    console.error("[checkout]", err);
+-    return NextResponse.json(
+-      { error: "We couldn't reach the payment provider. Please try again in a moment." },
+-      { status: 502 },
+-    );
+-  }
++/**
++ * Retired. Card payments now go through Shopify checkout — see
++ * src/app/api/shopify/checkout/route.ts and src/lib/shopify.ts.
++ *
++ * This used to create a Stripe Checkout session with the site's own bundle
++ * discount and delivery fee. Those rules now live in Shopify, so the route is
++ * kept only to answer anything still calling it, rather than charging with
++ * out-of-date prices.
++ */
++export async function POST() {
++  return NextResponse.json(
++    { error: "Checkout has moved. Please refresh the page and try again." },
++    { status: 410 },
++  );
+ }
+diff --git a/src/app/api/order-request/route.ts b/src/app/api/order-request/route.ts
+index 1cdd9e5..68b093a 100644
+--- a/src/app/api/order-request/route.ts
++++ b/src/app/api/order-request/route.ts
+@@ -23,7 +23,7 @@ export async function POST(req: Request) {
+   }
+ 
+   // Re-price on the server from our own catalogue. The browser tells us *what*
+-  // is in the cart, never what it costs — same rule the Stripe route follows.
++  // is in the cart, never what it costs — same rule the Shopify checkout route follows.
+   const totals = priceCart(Array.isArray(body.lines) ? body.lines : []);
+   if (totals.jars === 0) {
+     return NextResponse.json({ error: "Your cart is empty." }, { status: 400 });
+diff --git a/src/app/blog/[slug]/page.tsx b/src/app/blog/[slug]/page.tsx
+index 110d486..22bfe75 100644
+--- a/src/app/blog/[slug]/page.tsx
++++ b/src/app/blog/[slug]/page.tsx
+@@ -106,8 +106,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
+             <p className="eyebrow text-gold-300">Put it into practice</p>
+             <h2 className="mt-4 text-2xl">Start with a jar of the real thing</h2>
+             <p className="mt-3 text-sm leading-relaxed text-sand-100/85">
+-              Wildcrafted in Jamaica, blended in small batches, delivered chilled. 20% off your
+-              first order with code SEAMOSS20.
++              Wildcrafted in Jamaica, blended in small batches, delivered chilled. Free local
++              delivery on orders over $72.
+             </p>
+             <Link href="/products" className="btn btn-gold mt-7">
+               Shop the flavours <ArrowRight className="size-4" />
+diff --git a/src/app/cart/page.tsx b/src/app/cart/page.tsx
+index a893e54..0c03455 100644
+--- a/src/app/cart/page.tsx
++++ b/src/app/cart/page.tsx
+@@ -5,11 +5,14 @@ import { useCart } from "@/components/cart-provider";
+ import { CheckoutButton } from "@/components/checkout-button";
+ import { ProductThumb } from "@/components/product-shot";
+ import { Close, Minus, Plus, Shield, Truck } from "@/components/icons";
++import { useLiveProducts } from "@/components/catalog-provider";
+ import { formatPrice } from "@/lib/cart";
+-import { BUNDLE, findSize, products } from "@/lib/products";
++import { isAvailable } from "@/lib/catalog";
++import { findSize } from "@/lib/products";
+ 
+ export default function CartPage() {
+   const { totals, setQty, remove, ready, add } = useCart();
++  const products = useLiveProducts();
+ 
+   return (
+     <section className="py-14 sm:py-20">
+@@ -29,18 +32,17 @@ export default function CartPage() {
+         ) : (
+           <div className="mt-10 grid gap-10 lg:grid-cols-[1.5fr_1fr]">
+             <div>
+-              {!totals.freeShipping && totals.jars > 0 && (
++              {totals.toFreeDelivery > 0 && (
+                 <p className="mb-6 rounded-md border border-gold-400 bg-gold-200 px-5 py-4 text-sm text-abyss-900">
+                   <Truck className="mr-2 inline size-4 -translate-y-px" />
+-                  Add <strong>{totals.jarsToBundle}</strong> more{" "}
+-                  {totals.jarsToBundle === 1 ? "jar" : "jars"} to unlock free delivery and{" "}
+-                  {BUNDLE.discountPct}% off your order.
++                  Add <strong>{formatPrice(totals.toFreeDelivery)}</strong> more to unlock free
++                  local delivery.
+                 </p>
+               )}
+ 
+               <ul className="card divide-y divide-flame-100 px-6">
+                 {totals.lines.map((line) => {
+-                  const match = findSize(line.sizeId);
++                  const match = findSize(line.sizeId, products);
+                   return (
+                     <li key={line.sizeId} className="flex gap-5 py-6">
+                       {match && (
+@@ -56,6 +58,11 @@ export default function CartPage() {
+                               </Link>
+                             </h2>
+                             <p className="mt-1 text-sm text-abyss-800/60">{line.sizeLabel}</p>
++                            {!line.available && (
++                              <p className="mt-1 text-sm font-semibold text-flame-700">
++                                Sold out — please remove to continue
++                              </p>
++                            )}
+                             <p className="mt-1 text-sm text-abyss-800/60">
+                               {formatPrice(line.unitPrice)} each
+                             </p>
+@@ -100,10 +107,10 @@ export default function CartPage() {
+               </ul>
+ 
+               <div className="mt-10">
+-                <h2 className="text-xl">Complete the bundle</h2>
++                <h2 className="text-xl">Add another flavour</h2>
+                 <div className="mt-5 grid gap-4 sm:grid-cols-3">
+                   {products
+-                    .filter((p) => !totals.lines.some((l) => l.slug === p.slug))
++                    .filter((p) => isAvailable(p) && !totals.lines.some((l) => l.slug === p.slug))
+                     .slice(0, 3)
+                     .map((p) => (
+                       <div key={p.slug} className="card flex items-center gap-3 p-4">
+@@ -127,28 +134,17 @@ export default function CartPage() {
+               <div className="card p-7">
+                 <h2 className="text-xl">Order summary</h2>
+                 <dl className="mt-6 space-y-3 text-sm">
+-                  <Row label={`Subtotal (${totals.jars} jars)`} value={formatPrice(totals.subtotal)} />
+-                  {totals.discount > 0 && (
+-                    <Row
+-                      label={`Bundle discount (${BUNDLE.discountPct}%)`}
+-                      value={`− ${formatPrice(totals.discount)}`}
+-                      accent
+-                    />
+-                  )}
+-                  <Row
+-                    label="Delivery"
+-                    value={totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}
+-                    accent={totals.shipping === 0 && totals.jars > 0}
+-                  />
++                  <Row label={`Jars`} value={String(totals.jars)} />
++                  <Row label="Delivery" value="Calculated at checkout" />
+                 </dl>
+                 <div className="mt-5 flex items-baseline justify-between border-t border-flame-100 pt-5">
+-                  <span className="font-display text-lg">Total</span>
++                  <span className="font-display text-lg">Subtotal</span>
+                   <span className="font-display text-3xl tabular-nums">
+-                    {formatPrice(totals.total)}
++                    {formatPrice(totals.subtotal)}
+                   </span>
+                 </div>
+                 <p className="mt-2 text-xs text-abyss-800/50">
+-                  Taxes calculated at checkout.
++                  Delivery and taxes calculated at checkout.
+                 </p>
+ 
+                 <div className="mt-6">
+@@ -157,7 +153,7 @@ export default function CartPage() {
+ 
+                 <ul className="mt-6 space-y-2.5 border-t border-flame-100 pt-5 text-xs text-abyss-800/65">
+                   <li className="flex items-center gap-2">
+-                    <Shield className="size-4 text-reef-600" /> Secure payment via Stripe
++                    <Shield className="size-4 text-reef-600" /> Secure checkout by Shopify
+                   </li>
+                   <li className="flex items-center gap-2">
+                     <Truck className="size-4 text-reef-600" /> Kept chilled, delivered by hand
+diff --git a/src/app/checkout/page.tsx b/src/app/checkout/page.tsx
+index 9a7d8c8..f3f0452 100644
+--- a/src/app/checkout/page.tsx
++++ b/src/app/checkout/page.tsx
+@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
+ import { useCart } from "@/components/cart-provider";
+ import { ProductThumb } from "@/components/product-shot";
+ import { ArrowRight, Check, Leaf, Shield, Truck } from "@/components/icons";
+-import { formatPrice } from "@/lib/cart";
+-import { BUNDLE, findSize } from "@/lib/products";
++import { estimateOrder, formatPrice } from "@/lib/cart";
++import { findSize } from "@/lib/products";
+ import { site } from "@/lib/site";
+ 
+ const field =
+@@ -382,24 +382,21 @@ export default function CheckoutPage() {
+ 
+                 <dl className="space-y-3 border-t border-flame-100 px-7 py-5 text-sm">
+                   <Row label={`Subtotal (${totals.jars} jars)`} value={formatPrice(totals.subtotal)} />
+-                  {totals.discount > 0 && (
+-                    <Row
+-                      label={`Bundle discount (${BUNDLE.discountPct}%)`}
+-                      value={`− ${formatPrice(totals.discount)}`}
+-                      accent
+-                    />
+-                  )}
+                   <Row
+                     label="Delivery"
+-                    value={totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}
+-                    accent={totals.shipping === 0}
++                    value={
++                      estimateOrder(totals).delivery === 0
++                        ? "Free"
++                        : formatPrice(estimateOrder(totals).delivery)
++                    }
++                    accent={estimateOrder(totals).delivery === 0}
+                   />
+                 </dl>
+ 
+                 <div className="flex items-baseline justify-between border-t border-flame-100 px-7 py-5">
+                   <span className="font-display text-lg">Estimated total</span>
+                   <span className="font-display text-3xl tabular-nums">
+-                    {formatPrice(totals.total)}
++                    {formatPrice(estimateOrder(totals).total)}
+                   </span>
+                 </div>
+ 
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index fa828d6..36dc0de 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -8,6 +8,8 @@ import { site } from "@/lib/site";
+ import { AnnouncementBar } from "@/components/announcement-bar";
+ import { CartDrawer } from "@/components/cart-drawer";
+ import { CartProvider } from "@/components/cart-provider";
++import { CatalogProvider } from "@/components/catalog-provider";
++import { getCatalog } from "@/lib/shopify";
+ import { SiteFooter } from "@/components/site-footer";
+ import { SiteHeader } from "@/components/site-header";
+ 
+@@ -49,10 +51,14 @@ export const viewport: Viewport = {
+   themeColor: "#318b98",
+ };
+ 
+-export default function RootLayout({ children }: { children: React.ReactNode }) {
++export default async function RootLayout({ children }: { children: React.ReactNode }) {
++  // Live prices, photos and stock from Shopify, re-read at most once a minute.
++  const catalog = await getCatalog();
++
+   return (
+     <html lang="en">
+       <body className="antialiased">
++        <CatalogProvider catalog={catalog}>
+         <CartProvider>
+           <a
+             href="#main"
+@@ -66,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode })
+           <SiteFooter />
+           <CartDrawer />
+         </CartProvider>
++        </CatalogProvider>
+       </body>
+     </html>
+   );
+diff --git a/src/app/privacy/page.tsx b/src/app/privacy/page.tsx
+index f79c6d9..ff88b18 100644
+--- a/src/app/privacy/page.tsx
++++ b/src/app/privacy/page.tsx
+@@ -21,7 +21,7 @@ export default function PrivacyPage() {
+             <>
+               <p>
+                 When you place an order: your name, email, phone number, delivery address and any
+-                notes you add. Payment card details are entered directly with Stripe and never touch
++                notes you add. Checkout and payment are handled by Shopify; card details are entered directly with Shopify and never touch
+                 our servers.
+               </p>
+               <p>
+@@ -48,7 +48,7 @@ export default function PrivacyPage() {
+           heading: "Who we share it with",
+           body: (
+             <p>
+-              Our payment processor (Stripe) and our email provider. Each of them only receives the
++              Shopify, which runs our checkout and processes payments, and our email provider. Each of them only receives the
+               part they need to do their job — we deliver orders ourselves, so no carrier ever sees
+               your address. We never sell or rent your
+               details to anyone.
+@@ -59,7 +59,7 @@ export default function PrivacyPage() {
+           heading: "Cookies",
+           body: (
+             <p>
+-              We keep your cart in your browser&apos;s local storage so it survives a refresh. Stripe
++              We keep your cart in your browser&apos;s local storage so it survives a refresh. Shopify
+               sets its own cookies during checkout for fraud prevention. Clearing your browser data
+               removes both.
+             </p>
+diff --git a/src/app/products/[slug]/page.tsx b/src/app/products/[slug]/page.tsx
+index 58cf4c3..6a2c554 100644
+--- a/src/app/products/[slug]/page.tsx
++++ b/src/app/products/[slug]/page.tsx
+@@ -8,6 +8,8 @@ import { Reveal } from "@/components/reveal";
+ import { SectionHeading } from "@/components/section";
+ import { ArrowRight, Check, Leaf, Shield, Truck } from "@/components/icons";
+ import { ingredientsForProduct } from "@/lib/ingredients";
++import { isAvailable } from "@/lib/catalog";
++import { getLiveProducts } from "@/lib/live-products";
+ import { getProduct, products } from "@/lib/products";
+ import { site } from "@/lib/site";
+ 
+@@ -39,10 +41,13 @@ const guarantees = [
+ 
+ export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
+   const { slug } = await params;
+-  const product = getProduct(slug);
++  const live = await getLiveProducts();
++  const product = live.find((p) => p.slug === slug);
+   if (!product) notFound();
+ 
+-  const related = products.filter((p) => p.slug !== product.slug).slice(0, 3);
++  const available = isAvailable(product);
++  const badge = available ? product.badge : "Sold out";
++  const related = live.filter((p) => p.slug !== product.slug).slice(0, 3);
+   const jarIngredients = ingredientsForProduct(product.slug);
+ 
+   const jsonLd = {
+@@ -57,7 +62,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug:
+       name: s.label,
+       price: (s.price / 100).toFixed(2),
+       priceCurrency: "USD",
+-      availability: "https://schema.org/InStock",
++      availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+       url: `${site.url}/products/${product.slug}`,
+     })),
+   };
+@@ -92,12 +97,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug:
+               sizes="(min-width: 1024px) 46vw, 92vw"
+               className="aspect-4/5 rounded-2xl sm:aspect-square lg:aspect-4/5"
+             />
+-            {product.badge && (
++            {badge && (
+               <span
+                 className="absolute top-5 left-5 rounded-full px-3.5 py-1.5 text-[10px] font-bold tracking-[0.12em] text-white uppercase"
+                 style={{ backgroundColor: product.accent }}
+               >
+-                {product.badge}
++                {badge}
+               </span>
+             )}
+           </div>
+diff --git a/src/app/products/page.tsx b/src/app/products/page.tsx
+index 7f2374a..ca8be4a 100644
+--- a/src/app/products/page.tsx
++++ b/src/app/products/page.tsx
+@@ -6,8 +6,9 @@ import { Reveal } from "@/components/reveal";
+ import { SectionHeading } from "@/components/section";
+ import { JarIngredients } from "@/components/jar-ingredients";
+ import { ArrowRight, Check } from "@/components/icons";
+-import { products } from "@/lib/products";
+ import { formatPrice } from "@/lib/cart";
++import { getLiveProducts } from "@/lib/live-products";
++import { DELIVERY } from "@/lib/products";
+ 
+ export const metadata: Metadata = {
+   title: "Shop sea moss gel",
+@@ -16,7 +17,8 @@ export const metadata: Metadata = {
+   alternates: { canonical: "/products" },
+ };
+ 
+-export default function ProductsPage() {
++export default async function ProductsPage() {
++  const products = await getLiveProducts();
+   return (
+     <>
+       <section className="relative isolate overflow-hidden bg-reef-500 pt-20 pb-24 text-sand-50">
+@@ -44,7 +46,7 @@ export default function ProductsPage() {
+             batches and delivered chilled.
+           </p>
+           <ul className="mt-9 flex flex-wrap justify-center gap-x-7 gap-y-3 text-sm text-sand-100/80">
+-            {["Vegan & gluten-free", "No added sugar", "No fillers or gelatine", "Free delivery on 3 jars"].map(
++            {["Vegan & gluten-free", "No added sugar", "No fillers or gelatine", `Free delivery over ${formatPrice(DELIVERY.freeOver)}`].map(
+               (item) => (
+                 <li key={item} className="flex items-center gap-2">
+                   <Check className="size-4 text-gold-300" /> {item}
+diff --git a/src/app/terms/page.tsx b/src/app/terms/page.tsx
+index 227bf7e..04b0018 100644
+--- a/src/app/terms/page.tsx
++++ b/src/app/terms/page.tsx
+@@ -31,8 +31,8 @@ export default function TermsPage() {
+             <p>
+               We deliver locally in Broward and Dade County — these are the only places we deliver
+               to. Nothing is blended until your order is
+-              confirmed, and we agree the delivery day with you when we reply. Delivery is $8.95; any
+-              order of three jars or more is delivered free.
++              confirmed, and we agree the delivery day with you when we reply. Delivery is $5.99; any
++              order of $72 or more is delivered free.
+             </p>
+           ),
+         },
+diff --git a/src/components/add-to-cart.tsx b/src/components/add-to-cart.tsx
+index 008bc4b..7852dfa 100644
+--- a/src/components/add-to-cart.tsx
++++ b/src/components/add-to-cart.tsx
+@@ -3,14 +3,27 @@
+ import { useState } from "react";
+ import { useCart } from "./cart-provider";
+ import { Bag, Check, Minus, Plus } from "./icons";
++import { useLiveProduct } from "./catalog-provider";
+ import { formatPrice } from "@/lib/cart";
+-import type { Product } from "@/lib/products";
++import { isAvailable } from "@/lib/catalog";
++import { DELIVERY, type Product } from "@/lib/products";
+ 
+-export function QuickAdd({ product, className = "" }: { product: Product; className?: string }) {
++function SoldOutButton({ className = "" }: { className?: string }) {
++  return (
++    <button type="button" disabled className={`btn btn-primary cursor-not-allowed opacity-55 ${className}`}>
++      Sold out
++    </button>
++  );
++}
++
++export function QuickAdd({ product: base, className = "" }: { product: Product; className?: string }) {
++  const product = useLiveProduct(base);
+   const { add } = useCart();
+   const [added, setAdded] = useState(false);
+   const defaultSize = product.sizes[product.sizes.length - 1];
+ 
++  if (!isAvailable(product)) return <SoldOutButton className={className} />;
++
+   return (
+     <button
+       type="button"
+@@ -34,7 +47,9 @@ export function QuickAdd({ product, className = "" }: { product: Product; classN
+   );
+ }
+ 
+-export function ProductPurchasePanel({ product }: { product: Product }) {
++export function ProductPurchasePanel({ product: base }: { product: Product }) {
++  const product = useLiveProduct(base);
++  const available = isAvailable(product);
+   const { add } = useCart();
+   const [sizeId, setSizeId] = useState(product.sizes[product.sizes.length - 1].id);
+   const [qty, setQty] = useState(1);
+@@ -107,14 +122,20 @@ export function ProductPurchasePanel({ product }: { product: Product }) {
+           </button>
+         </div>
+ 
+-        <button type="button" onClick={() => add(size.id, qty)} className="btn btn-primary flex-1">
+-          <Bag className="size-4" />
+-          Add to cart · {formatPrice(size.price * qty)}
+-        </button>
++        {available ? (
++          <button type="button" onClick={() => add(size.id, qty)} className="btn btn-primary flex-1">
++            <Bag className="size-4" />
++            Add to cart · {formatPrice(size.price * qty)}
++          </button>
++        ) : (
++          <SoldOutButton className="flex-1" />
++        )}
+       </div>
+ 
+       <p className="mt-4 text-center text-xs text-abyss-800/55">
+-        Free delivery and 10% off on any 3 jars · Blended fresh, delivered chilled
++        {available
++          ? `Free local delivery on orders over ${formatPrice(DELIVERY.freeOver)} · Blended fresh, delivered chilled`
++          : "This flavour is sold out for now — the next small batch is on its way."}
+       </p>
+     </div>
+   );
+diff --git a/src/components/cart-drawer.tsx b/src/components/cart-drawer.tsx
+index 162bdc4..6e8737c 100644
+--- a/src/components/cart-drawer.tsx
++++ b/src/components/cart-drawer.tsx
+@@ -5,11 +5,13 @@ import { useCart } from "./cart-provider";
+ import { CheckoutButton } from "./checkout-button";
+ import { Close, Minus, Plus, Truck } from "./icons";
+ import { formatPrice } from "@/lib/cart";
+-import { BUNDLE, findSize } from "@/lib/products";
++import { findSize } from "@/lib/products";
++import { useLiveProducts } from "./catalog-provider";
+ import { ProductThumb } from "./product-shot";
+ 
+ export function CartDrawer() {
+   const { isOpen, closeCart, totals, setQty, remove } = useCart();
++  const live = useLiveProducts();
+ 
+   return (
+     <div
+@@ -61,23 +63,21 @@ export function CartDrawer() {
+         ) : (
+           <>
+             <div className="flex-1 overflow-y-auto px-6 py-5">
+-              {!totals.freeShipping && (
++              {totals.toFreeDelivery > 0 ? (
+                 <div className="mb-5 rounded-md border border-gold-400/40 bg-gold-200/40 px-4 py-3 text-xs leading-relaxed text-abyss-900">
+                   <Truck className="mr-1.5 inline size-4 -translate-y-px" />
+-                  Add <strong>{totals.jarsToBundle}</strong> more{" "}
+-                  {totals.jarsToBundle === 1 ? "jar" : "jars"} for free delivery and{" "}
+-                  {BUNDLE.discountPct}% off.
++                  Add <strong>{formatPrice(totals.toFreeDelivery)}</strong> more for free local
++                  delivery.
+                 </div>
+-              )}
+-              {totals.freeShipping && (
++              ) : (
+                 <div className="mb-5 rounded-md border border-reef-400/40 bg-reef-100 px-4 py-3 text-xs font-medium text-reef-600">
+-                  Bundle unlocked — free delivery and {BUNDLE.discountPct}% off applied.
++                  Free local delivery unlocked.
+                 </div>
+               )}
+ 
+               <ul className="space-y-4">
+                 {totals.lines.map((line) => {
+-                  const match = findSize(line.sizeId);
++                  const match = findSize(line.sizeId, live);
+                   return (
+                     <li key={line.sizeId} className="flex gap-4 rounded-md bg-white p-3 shadow-sm">
+                       {match && <ProductThumb product={match.product} className="size-20 shrink-0" />}
+@@ -85,6 +85,11 @@ export function CartDrawer() {
+                         <div>
+                           <p className="text-sm font-semibold">{line.name}</p>
+                           <p className="text-xs text-abyss-800/60">{line.sizeLabel}</p>
++                          {!line.available && (
++                            <p className="mt-1 text-xs font-semibold text-flame-700">
++                              Sold out — please remove
++                            </p>
++                          )}
+                         </div>
+                         <div className="flex items-center justify-between">
+                           <div className="flex items-center gap-1 rounded-full border border-flame-100">
+@@ -125,23 +130,11 @@ export function CartDrawer() {
+             </div>
+ 
+             <footer className="space-y-3 border-t border-flame-100 bg-white px-6 py-5">
+-              <Row label="Subtotal" value={formatPrice(totals.subtotal)} />
+-              {totals.discount > 0 && (
+-                <Row
+-                  label={`Bundle discount (${BUNDLE.discountPct}%)`}
+-                  value={`− ${formatPrice(totals.discount)}`}
+-                  accent
+-                />
+-              )}
+-              <Row
+-                label="Delivery"
+-                value={totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}
+-                accent={totals.shipping === 0}
+-              />
++              <Row label="Delivery" value="Calculated at checkout" />
+               <div className="flex items-baseline justify-between border-t border-flame-100 pt-3">
+-                <span className="font-display text-lg">Total</span>
++                <span className="font-display text-lg">Subtotal</span>
+                 <span className="font-display text-2xl tabular-nums">
+-                  {formatPrice(totals.total)}
++                  {formatPrice(totals.subtotal)}
+                 </span>
+               </div>
+               <CheckoutButton />
+diff --git a/src/components/cart-provider.tsx b/src/components/cart-provider.tsx
+index 7dffb84..16f928b 100644
+--- a/src/components/cart-provider.tsx
++++ b/src/components/cart-provider.tsx
+@@ -10,8 +10,11 @@ import {
+   type ReactNode,
+ } from "react";
+ import { priceCart, type CartLine, type CartTotals } from "@/lib/cart";
++import { useLiveProducts } from "./catalog-provider";
+ 
+ const STORAGE_KEY = "sea-moss-me:cart:v1";
++/** The Shopify cart id of the last checkout this browser started. */
++export const SHOPIFY_CART_KEY = "sea-moss-me:shopify-cart:v1";
+ 
+ type CartContextValue = {
+   lines: CartLine[];
+@@ -59,6 +62,34 @@ export function CartProvider({ children }: { children: ReactNode }) {
+       /* private mode / blocked storage — start empty */
+     }
+     setReady(true);
++
++    // Came back from a Shopify checkout? Shopify retires a cart once it has
++    // been paid for, so if the cart we handed over no longer exists the order
++    // went through and this cart should be emptied. If it still exists the
++    // customer backed out of checkout, and keeps their cart.
++    let pending: string | null = null;
++    try {
++      pending = window.localStorage.getItem(SHOPIFY_CART_KEY);
++    } catch {
++      /* ignore */
++    }
++    if (pending) {
++      fetch("/api/shopify/cart-status", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ id: pending }),
++      })
++        .then((res) => (res.ok ? (res.json() as Promise<{ open?: boolean }>) : null))
++        .then((data) => {
++          if (data && data.open === false) {
++            setLines([]);
++            window.localStorage.removeItem(SHOPIFY_CART_KEY);
++          }
++        })
++        .catch(() => {
++          /* offline — try again next visit */
++        });
++    }
+   }, []);
+ 
+   useEffect(() => {
+@@ -112,7 +143,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
+ 
+   const clear = useCallback(() => setLines([]), []);
+ 
+-  const totals = useMemo(() => priceCart(lines), [lines]);
++  const live = useLiveProducts();
++  const totals = useMemo(() => priceCart(lines, live), [lines, live]);
+ 
+   const value = useMemo(
+     () => ({
+diff --git a/src/components/checkout-button.tsx b/src/components/checkout-button.tsx
+index ffcdd2b..8398763 100644
+--- a/src/components/checkout-button.tsx
++++ b/src/components/checkout-button.tsx
+@@ -2,20 +2,20 @@
+ 
+ import Link from "next/link";
+ import { useState } from "react";
+-import { useCart } from "./cart-provider";
++import { SHOPIFY_CART_KEY, useCart } from "./cart-provider";
+ import { ArrowRight } from "./icons";
+ 
+ /**
+  * The last step of the cart.
+  *
+  * Two modes, set by NEXT_PUBLIC_CHECKOUT_MODE:
+- *   "request" (default) — hands off to /checkout, the order request form.
+- *   "stripe"            — creates a Stripe Checkout session instead.
+- *
+- * The Stripe route is still in the codebase (src/app/api/checkout/route.ts), so
+- * switching to card payments later is one environment variable, not a rebuild.
++ *   "shopify"           — hands the cart to Shopify and sends the customer to
++ *                         Shopify's checkout, which takes payment and works out
++ *                         delivery, discounts and tax.
++ *   "request" (default) — the older order request form at /checkout, which
++ *                         emails the order and takes no payment.
+  */
+-const MODE = process.env.NEXT_PUBLIC_CHECKOUT_MODE === "stripe" ? "stripe" : "request";
++const MODE = process.env.NEXT_PUBLIC_CHECKOUT_MODE === "shopify" ? "shopify" : "request";
+ 
+ export function CheckoutButton({
+   className = "btn btn-primary w-full",
+@@ -28,16 +28,16 @@ export function CheckoutButton({
+   const [loading, setLoading] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+ 
+-  const text = label ?? (MODE === "stripe" ? "Secure checkout" : "Continue to checkout");
+-  const empty = totals.jars === 0;
++  const text = label ?? (MODE === "shopify" ? "Secure checkout" : "Continue to checkout");
++  const blocked = totals.jars === 0 || totals.hasSoldOut;
+ 
+   if (MODE === "request") {
+     return (
+       <Link
+         href="/checkout"
+         onClick={closeCart}
+-        aria-disabled={empty}
+-        className={`${className} ${empty ? "pointer-events-none opacity-55" : ""}`}
++        aria-disabled={blocked}
++        className={`${className} ${blocked ? "pointer-events-none opacity-55" : ""}`}
+       >
+         {text}
+         <ArrowRight className="size-4" />
+@@ -49,38 +49,43 @@ export function CheckoutButton({
+     setLoading(true);
+     setError(null);
+     try {
+-      const res = await fetch("/api/checkout", {
++      const res = await fetch("/api/shopify/checkout", {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({ lines }),
+       });
+-      const data = (await res.json()) as { url?: string; error?: string };
++      const data = (await res.json()) as { url?: string; cartId?: string; error?: string };
+       if (res.ok && data.url) {
++        try {
++          // Lets the site empty this cart once Shopify confirms the order.
++          if (data.cartId) window.localStorage.setItem(SHOPIFY_CART_KEY, data.cartId);
++        } catch {
++          /* ignore */
++        }
+         window.location.href = data.url;
+         return;
+       }
+       setError(data.error || "We couldn't start checkout. Please try again.");
+     } catch {
+       setError("Network error — please check your connection and try again.");
+-    } finally {
+-      setLoading(false);
+     }
++    setLoading(false);
+   }
+ 
+   return (
+     <div className="w-full">
+-      <button type="button" onClick={checkout} disabled={loading || empty} className={className}>
+-        {loading ? "Starting checkout…" : text}
++      <button type="button" onClick={checkout} disabled={loading || blocked} className={className}>
++        {loading ? "Opening checkout…" : text}
+         {!loading && <ArrowRight className="size-4" />}
+       </button>
+-      {error && (
++      {totals.hasSoldOut && !error && (
+         <p className="mt-3 text-center text-xs leading-relaxed text-flame-700">
+-          {error}{" "}
+-          <Link href="/checkout" className="link-underline font-semibold">
+-            Send an order request instead →
+-          </Link>
++          A jar in your cart has sold out. Remove it to continue.
+         </p>
+       )}
++      {error && (
++        <p className="mt-3 text-center text-xs leading-relaxed text-flame-700">{error}</p>
++      )}
+     </div>
+   );
+ }
+diff --git a/src/components/flavour-showcase.tsx b/src/components/flavour-showcase.tsx
+index 02b48c5..0bc22f5 100644
+--- a/src/components/flavour-showcase.tsx
++++ b/src/components/flavour-showcase.tsx
+@@ -1,7 +1,8 @@
+ import type { CSSProperties } from "react";
+ import Link from "next/link";
+-import { products } from "@/lib/products";
+ import { formatPrice } from "@/lib/cart";
++import { isAvailable } from "@/lib/catalog";
++import { getLiveProducts } from "@/lib/live-products";
+ import { QuickAdd } from "./add-to-cart";
+ import { ArrowRight } from "./icons";
+ import { ProductShot } from "./product-shot";
+@@ -13,7 +14,8 @@ import { Reveal } from "./reveal";
+  * the mono labels of the "By the numbers" panel. Each card glows in its own
+  * flavour colour on hover.
+  */
+-export function FlavourShowcase() {
++export async function FlavourShowcase() {
++  const products = await getLiveProducts();
+   return (
+     <section
+       aria-labelledby="flavours-title"
+@@ -59,6 +61,7 @@ export function FlavourShowcase() {
+         <ul className="mt-14 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+           {products.map((p, i) => {
+             const glow = p.gradient[1];
++            const badge = isAvailable(p) ? p.badge : "Sold out";
+             return (
+               <Reveal key={p.slug} as="li" delay={i * 90} className="h-full">
+                 <article
+@@ -67,12 +70,12 @@ export function FlavourShowcase() {
+                 >
+                   <div className="flex h-12 items-center justify-between px-5 font-mono text-[10px] tracking-[0.2em] text-sand-100/45 uppercase">
+                     <span>{String(i + 1).padStart(2, "0")}</span>
+-                    {p.badge ? (
++                    {badge ? (
+                       <span
+                         className="rounded-full px-2.5 py-1 font-sans text-[10px] font-bold tracking-[0.12em] text-white"
+                         style={{ backgroundColor: p.accent }}
+                       >
+-                        {p.badge}
++                        {badge}
+                       </span>
+                     ) : (
+                       <span>{p.sizes[0].ounces} oz</span>
+diff --git a/src/components/jar-ingredients.tsx b/src/components/jar-ingredients.tsx
+index dca876a..63ba019 100644
+--- a/src/components/jar-ingredients.tsx
++++ b/src/components/jar-ingredients.tsx
+@@ -3,8 +3,8 @@
+ import Link from "next/link";
+ import { useState } from "react";
+ import { ingredientLibrary, ingredientsForProduct } from "@/lib/ingredients";
+-import { products } from "@/lib/products";
+ import { formatPrice } from "@/lib/cart";
++import { useLiveProducts } from "./catalog-provider";
+ import { QuickAdd } from "./add-to-cart";
+ import { ArrowRight } from "./icons";
+ import { IngredientCard } from "./ingredient-explorer";
+@@ -16,6 +16,7 @@ import { ProductThumb } from "./product-shot";
+  * as the full Nature's Wisdom library, with the jar itself one tap from the cart.
+  */
+ export function JarIngredients() {
++  const products = useLiveProducts();
+   const [slug, setSlug] = useState(products[0].slug);
+   const product = products.find((p) => p.slug === slug) ?? products[0];
+   const inJar = ingredientsForProduct(product.slug);
+diff --git a/src/components/product-card.tsx b/src/components/product-card.tsx
+index 636dcbb..191ba02 100644
+--- a/src/components/product-card.tsx
++++ b/src/components/product-card.tsx
+@@ -1,12 +1,14 @@
+ import Link from "next/link";
+ import type { Product } from "@/lib/products";
+ import { formatPrice } from "@/lib/cart";
++import { isAvailable } from "@/lib/catalog";
+ import { ProductShot } from "./product-shot";
+ import { QuickAdd } from "./add-to-cart";
+ import { ArrowRight } from "./icons";
+ 
+ export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
+   const from = product.sizes[0];
++  const badge = isAvailable(product) ? product.badge : "Sold out";
+ 
+   return (
+     <article className="group card relative flex h-full flex-col overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:shadow-[var(--shadow-lift)]">
+@@ -16,12 +18,12 @@ export function ProductCard({ product, priority = false }: { product: Product; p
+         style={{ backgroundColor: product.accent }}
+       />
+ 
+-      {product.badge && (
++      {badge && (
+         <span
+           className="absolute top-5 right-4 z-10 rounded-full px-3 py-1 text-[10px] font-bold tracking-[0.12em] text-white uppercase"
+           style={{ backgroundColor: product.accent }}
+         >
+-          {product.badge}
++          {badge}
+         </span>
+       )}
+ 
+diff --git a/src/lib/cart.ts b/src/lib/cart.ts
+index a2360b2..77d2a2c 100644
+--- a/src/lib/cart.ts
++++ b/src/lib/cart.ts
+@@ -1,4 +1,4 @@
+-import { BUNDLE, findSize } from "./products";
++import { DELIVERY, findSize, products, type Product } from "./products";
+ 
+ export type CartLine = {
+   sizeId: string;
+@@ -13,17 +13,17 @@ export type PricedLine = CartLine & {
+   lineTotal: number;
+   accent: string;
+   flavor: string;
++  available: boolean;
+ };
+ 
+ export type CartTotals = {
+   lines: PricedLine[];
+   jars: number;
+   subtotal: number;
+-  discount: number;
+-  shipping: number;
+-  total: number;
+-  freeShipping: boolean;
+-  jarsToBundle: number;
++  /** Cents still to spend for free local delivery. 0 once unlocked. */
++  toFreeDelivery: number;
++  /** True if any line is a jar Shopify says is sold out. */
++  hasSoldOut: boolean;
+ };
+ 
+ export function formatPrice(cents: number, currency = "USD") {
+@@ -35,15 +35,16 @@ export function formatPrice(cents: number, currency = "USD") {
+ }
+ 
+ /**
+- * Single source of truth for pricing. Used by the cart UI *and* re-run on the
+- * server before a Stripe session is created, so a tampered client payload can
+- * never change what someone is charged.
++ * Prices the cart for display, from whichever catalogue it is given — the
++ * live Shopify one in the browser. Delivery, discounts and tax are not worked
++ * out here: Shopify calculates all three at checkout, so the cart shows a
++ * subtotal and says the rest comes next.
+  */
+-export function priceCart(lines: CartLine[]): CartTotals {
++export function priceCart(lines: CartLine[], list: Product[] = products): CartTotals {
+   const priced: PricedLine[] = [];
+ 
+   for (const line of lines) {
+-    const match = findSize(line.sizeId);
++    const match = findSize(line.sizeId, list);
+     if (!match) continue;
+     const qty = Math.max(1, Math.min(50, Math.floor(line.qty) || 1));
+     priced.push({
+@@ -56,23 +57,28 @@ export function priceCart(lines: CartLine[]): CartTotals {
+       lineTotal: match.size.price * qty,
+       accent: match.product.accent,
+       flavor: match.product.flavor,
++      available: match.product.available !== false,
+     });
+   }
+ 
+   const jars = priced.reduce((n, l) => n + l.qty, 0);
+   const subtotal = priced.reduce((n, l) => n + l.lineTotal, 0);
+-  const freeShipping = jars >= BUNDLE.threshold;
+-  const discount = freeShipping ? Math.round((subtotal * BUNDLE.discountPct) / 100) : 0;
+-  const shipping = jars === 0 || freeShipping ? 0 : BUNDLE.shipping;
+ 
+   return {
+     lines: priced,
+     jars,
+     subtotal,
+-    discount,
+-    shipping,
+-    total: subtotal - discount + shipping,
+-    freeShipping,
+-    jarsToBundle: Math.max(0, BUNDLE.threshold - jars),
++    toFreeDelivery: jars === 0 ? 0 : Math.max(0, DELIVERY.freeOver - subtotal),
++    hasSoldOut: priced.some((l) => !l.available),
+   };
+ }
++
++/**
++ * Delivery and total for the order request form (checkout mode "request"),
++ * which has no Shopify checkout to work these out. Mirrors the Shopify rate.
++ */
++export function estimateOrder(totals: CartTotals) {
++  const delivery =
++    totals.jars === 0 || totals.subtotal >= DELIVERY.freeOver ? 0 : DELIVERY.fee;
++  return { delivery, total: totals.subtotal + delivery };
++}
+diff --git a/src/lib/content.ts b/src/lib/content.ts
+index 60236e6..80c18e8 100644
+--- a/src/lib/content.ts
++++ b/src/lib/content.ts
+@@ -15,7 +15,7 @@ export const faqs = [
+   },
+   {
+     q: "Where do you deliver?",
+-    a: "Local delivery only — Broward and Dade County. These are the only places we deliver to. The moss is still wildcrafted in Jamaica; the gel is blended and delivered here. Delivery is $8.95, free on any order of three jars or more. If you are outside the area, write to us and we will let you know when that changes.",
++    a: "Local delivery only — Broward and Dade County. These are the only places we deliver to. The moss is still wildcrafted in Jamaica; the gel is blended and delivered here. Delivery is $5.99, free on any order of $72 or more. If you are outside the area, write to us and we will let you know when that changes.",
+   },
+   {
+     q: "Are there allergens or ingredients I should know about?",
+diff --git a/src/lib/order.ts b/src/lib/order.ts
+index 6c328c9..1219980 100644
+--- a/src/lib/order.ts
++++ b/src/lib/order.ts
+@@ -1,5 +1,4 @@
+-import { formatPrice, type CartTotals } from "./cart";
+-import { BUNDLE } from "./products";
++import { estimateOrder, formatPrice, type CartTotals } from "./cart";
+ import { site } from "./site";
+ 
+ export type OrderDetails = {
+@@ -41,11 +40,8 @@ export function orderText(ref: string, d: OrderDetails, totals: CartTotals) {
+     lines,
+     "",
+     `  Subtotal        ${formatPrice(totals.subtotal)}`,
+-    totals.discount > 0
+-      ? `  Bundle discount −${formatPrice(totals.discount)}  (${BUNDLE.discountPct}% on ${totals.jars} jars)`
+-      : null,
+-    `  Delivery        ${totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}`,
+-    `  TOTAL           ${formatPrice(totals.total)}`,
++    `  Delivery        ${estimateOrder(totals).delivery === 0 ? "Free" : formatPrice(estimateOrder(totals).delivery)}`,
++    `  TOTAL           ${formatPrice(estimateOrder(totals).total)}`,
+     "",
+     "CUSTOMER",
+     `  Name     ${d.name}`,
+@@ -110,13 +106,8 @@ export function orderHtml(ref: string, d: OrderDetails, totals: CartTotals) {
+ 
+         <table style="width:100%;border-collapse:collapse;margin-top:14px">
+           ${row("Subtotal", formatPrice(totals.subtotal))}
+-          ${
+-            totals.discount > 0
+-              ? row(`Bundle discount (${BUNDLE.discountPct}%)`, `− ${formatPrice(totals.discount)}`)
+-              : ""
+-          }
+-          ${row("Delivery", totals.shipping === 0 ? "Free" : formatPrice(totals.shipping))}
+-          ${row("Total", formatPrice(totals.total), true)}
++          ${row("Delivery", estimateOrder(totals).delivery === 0 ? "Free" : formatPrice(estimateOrder(totals).delivery))}
++          ${row("Total", formatPrice(estimateOrder(totals).total), true)}
+         </table>
+ 
+         <h3 style="margin:26px 0 8px;color:#05454c;font-size:15px">Customer</h3>
+@@ -163,7 +154,7 @@ export function customerAckText(ref: string, d: OrderDetails, totals: CartTotals
+     "HERE'S WHAT YOU ASKED FOR",
+     lines,
+     "",
+-    `  Total (estimated)  ${formatPrice(totals.total)}`,
++    `  Total (estimated)  ${formatPrice(estimateOrder(totals).total)}`,
+     "",
+     "WHAT HAPPENS NEXT",
+     "  We'll reply within one business day to confirm availability, a delivery",
+@@ -211,7 +202,7 @@ export function customerAckHtml(ref: string, d: OrderDetails, totals: CartTotals
+           <tr>
+             <td style="padding:14px 0;font-size:17px;color:#05454c"><strong>Estimated total</strong></td>
+             <td style="padding:14px 0;text-align:right;font-size:19px;font-weight:700;color:#05454c">${formatPrice(
+-              totals.total,
++              estimateOrder(totals).total,
+             )}</td>
+           </tr>
+         </table>
+diff --git a/src/lib/products.ts b/src/lib/products.ts
+index 6578acb..07459b4 100644
+--- a/src/lib/products.ts
++++ b/src/lib/products.ts
+@@ -1,14 +1,16 @@
+ export type FlavorKey = "alkaline" | "berry" | "golden" | "tropical";
+ 
+ export type ProductSize = {
+-  /** Stable id used by the cart and by Stripe line items. */
++  /** Stable id used by the cart. */
+   id: string;
+   label: string;
+   ounces: number;
+-  /** Price in cents. Change these to your real prices. */
++  /** Price in cents. Fallback only — the live price comes from Shopify. */
+   price: number;
+   compareAt?: number;
+   servings: string;
++  /** Shopify variant id, filled in from the live catalogue (src/lib/catalog.ts). */
++  variantId?: string;
+ };
+ 
+ export type Product = {
+@@ -33,14 +35,16 @@ export type Product = {
+   accent: string;
+   accentSoft: string;
+   gradient: [string, string];
++  /** Set from Shopify stock. Undefined means "not known", which counts as in stock. */
++  available?: boolean;
+ };
+ 
+ /**
+  * ---------------------------------------------------------------------------
+  * PRICING — in cents. 3000 = $30.00.
+- * Change the number here and the whole site (cards, product pages, cart and
+- * Stripe checkout) follows automatically. To add a second size later, return
+- * another object from SIZES with its own id, label, ounces and price.
++ * These are FALLBACKS. Live prices, photos and stock come from Shopify (see
++ * src/lib/shopify.ts) — change a price in the Shopify admin, not here. These
++ * values are only shown if Shopify cannot be reached.
+  * ---------------------------------------------------------------------------
+  */
+ const SIZES = (price: number, slug: string): ProductSize[] => [
+@@ -168,25 +172,23 @@ export const products: Product[] = [
+ 
+ export const getProduct = (slug: string) => products.find((p) => p.slug === slug);
+ 
+-export const findSize = (sizeId: string) => {
+-  for (const product of products) {
++export const findSize = (sizeId: string, list: Product[] = products) => {
++  for (const product of list) {
+     const size = product.sizes.find((s) => s.id === sizeId);
+     if (size) return { product, size };
+   }
+   return null;
+ };
+ 
+-/** Bundle rules — mirrored on the server before checkout. */
+-export const BUNDLE = {
+-  /** Jars needed to unlock free local delivery + the bundle discount. */
+-  threshold: 3,
+-  /** Percentage off the subtotal once the threshold is met. */
+-  discountPct: 10,
+-  /** Flat local-delivery fee in cents below the threshold. */
+-  shipping: 895,
+-} as const;
+-
+-export const FIRST_ORDER = {
+-  code: "SEAMOSS20",
+-  discountPct: 20,
++/**
++ * Local delivery, for the copy on the site only (cart nudge, FAQ, terms).
++ * Shopify charges the real rate at checkout from its own delivery settings —
++ * if these change, update them in Shopify first, then here.
++ */
++export const DELIVERY = {
++  /** Cents. */
++  fee: 599,
++  /** Orders at or above this subtotal deliver free. Cents. */
++  freeOver: 7200,
++  area: "Broward & Dade County",
+ } as const;
+diff --git a/src/lib/site.ts b/src/lib/site.ts
+index 0a321c1..2679248 100644
+--- a/src/lib/site.ts
++++ b/src/lib/site.ts
+@@ -13,10 +13,6 @@ export const site = {
+     facebook: "https://facebook.com/",
+     tiktok: "https://tiktok.com/",
+   },
+-  promo: {
+-    code: "SEAMOSS20",
+-    label: "20% off your first order",
+-  },
+ } as const;
+ 
+ export type NavLink = {
+@@ -47,8 +43,8 @@ export const nav: readonly NavItem[] = [
+ ];
+ 
+ export const announcements = [
+-  "20% off your first order — code SEAMOSS20",
+-  "Buy 3 jars, get free local delivery",
++  "Free local delivery on orders over $72",
++  "Delivering across Broward & Dade County",
+   "100% organic · Wildcrafted in Jamaica",
+   "Small-batch made · No fillers, ever",
+ ] as const;

@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { Product } from "@/lib/products";
 import { formatPrice } from "@/lib/cart";
+import { isAvailable } from "@/lib/catalog";
 import { ProductShot } from "./product-shot";
 import { QuickAdd } from "./add-to-cart";
 import { ArrowRight } from "./icons";
 
 export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
   const from = product.sizes[0];
+  const badge = isAvailable(product) ? product.badge : "Sold out";
 
   return (
     <article className="group card relative flex h-full flex-col overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:shadow-[var(--shadow-lift)]">
@@ -16,12 +18,12 @@ export function ProductCard({ product, priority = false }: { product: Product; p
         style={{ backgroundColor: product.accent }}
       />
 
-      {product.badge && (
+      {badge && (
         <span
           className="absolute top-5 right-4 z-10 rounded-full px-3 py-1 text-[10px] font-bold tracking-[0.12em] text-white uppercase"
           style={{ backgroundColor: product.accent }}
         >
-          {product.badge}
+          {badge}
         </span>
       )}
 

@@ -5,11 +5,14 @@ import { useCart } from "@/components/cart-provider";
 import { CheckoutButton } from "@/components/checkout-button";
 import { ProductThumb } from "@/components/product-shot";
 import { Close, Minus, Plus, Shield, Truck } from "@/components/icons";
+import { useLiveProducts } from "@/components/catalog-provider";
 import { formatPrice } from "@/lib/cart";
-import { BUNDLE, findSize, products } from "@/lib/products";
+import { isAvailable } from "@/lib/catalog";
+import { findSize } from "@/lib/products";
 
 export default function CartPage() {
   const { totals, setQty, remove, ready, add } = useCart();
+  const products = useLiveProducts();
 
   return (
     <section className="py-14 sm:py-20">
@@ -29,18 +32,17 @@ export default function CartPage() {
         ) : (
           <div className="mt-10 grid gap-10 lg:grid-cols-[1.5fr_1fr]">
             <div>
-              {!totals.freeShipping && totals.jars > 0 && (
+              {totals.toFreeDelivery > 0 && (
                 <p className="mb-6 rounded-md border border-gold-400 bg-gold-200 px-5 py-4 text-sm text-abyss-900">
                   <Truck className="mr-2 inline size-4 -translate-y-px" />
-                  Add <strong>{totals.jarsToBundle}</strong> more{" "}
-                  {totals.jarsToBundle === 1 ? "jar" : "jars"} to unlock free delivery and{" "}
-                  {BUNDLE.discountPct}% off your order.
+                  Add <strong>{formatPrice(totals.toFreeDelivery)}</strong> more to unlock free
+                  local delivery.
                 </p>
               )}
 
               <ul className="card divide-y divide-flame-100 px-6">
                 {totals.lines.map((line) => {
-                  const match = findSize(line.sizeId);
+                  const match = findSize(line.sizeId, products);
                   return (
                     <li key={line.sizeId} className="flex gap-5 py-6">
                       {match && (
@@ -56,6 +58,11 @@ export default function CartPage() {
                               </Link>
                             </h2>
                             <p className="mt-1 text-sm text-abyss-800/60">{line.sizeLabel}</p>
+                            {!line.available && (
+                              <p className="mt-1 text-sm font-semibold text-flame-700">
+                                Sold out — please remove to continue
+                              </p>
+                            )}
                             <p className="mt-1 text-sm text-abyss-800/60">
                               {formatPrice(line.unitPrice)} each
                             </p>
@@ -100,10 +107,10 @@ export default function CartPage() {
               </ul>
 
               <div className="mt-10">
-                <h2 className="text-xl">Complete the bundle</h2>
+                <h2 className="text-xl">Add another flavour</h2>
                 <div className="mt-5 grid gap-4 sm:grid-cols-3">
                   {products
-                    .filter((p) => !totals.lines.some((l) => l.slug === p.slug))
+                    .filter((p) => isAvailable(p) && !totals.lines.some((l) => l.slug === p.slug))
                     .slice(0, 3)
                     .map((p) => (
                       <div key={p.slug} className="card flex items-center gap-3 p-4">
@@ -127,28 +134,17 @@ export default function CartPage() {
               <div className="card p-7">
                 <h2 className="text-xl">Order summary</h2>
                 <dl className="mt-6 space-y-3 text-sm">
-                  <Row label={`Subtotal (${totals.jars} jars)`} value={formatPrice(totals.subtotal)} />
-                  {totals.discount > 0 && (
-                    <Row
-                      label={`Bundle discount (${BUNDLE.discountPct}%)`}
-                      value={`− ${formatPrice(totals.discount)}`}
-                      accent
-                    />
-                  )}
-                  <Row
-                    label="Delivery"
-                    value={totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}
-                    accent={totals.shipping === 0 && totals.jars > 0}
-                  />
+                  <Row label={`Jars`} value={String(totals.jars)} />
+                  <Row label="Delivery" value="Calculated at checkout" />
                 </dl>
                 <div className="mt-5 flex items-baseline justify-between border-t border-flame-100 pt-5">
-                  <span className="font-display text-lg">Total</span>
+                  <span className="font-display text-lg">Subtotal</span>
                   <span className="font-display text-3xl tabular-nums">
-                    {formatPrice(totals.total)}
+                    {formatPrice(totals.subtotal)}
                   </span>
                 </div>
                 <p className="mt-2 text-xs text-abyss-800/50">
-                  Taxes calculated at checkout.
+                  Delivery and taxes calculated at checkout.
                 </p>
 
                 <div className="mt-6">
@@ -157,7 +153,7 @@ export default function CartPage() {
 
                 <ul className="mt-6 space-y-2.5 border-t border-flame-100 pt-5 text-xs text-abyss-800/65">
                   <li className="flex items-center gap-2">
-                    <Shield className="size-4 text-reef-600" /> Secure payment via Stripe
+                    <Shield className="size-4 text-reef-600" /> Secure checkout by Shopify
                   </li>
                   <li className="flex items-center gap-2">
                     <Truck className="size-4 text-reef-600" /> Kept chilled, delivered by hand

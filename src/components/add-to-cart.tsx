@@ -3,13 +3,26 @@
 import { useState } from "react";
 import { useCart } from "./cart-provider";
 import { Bag, Check, Minus, Plus } from "./icons";
+import { useLiveProduct } from "./catalog-provider";
 import { formatPrice } from "@/lib/cart";
-import type { Product } from "@/lib/products";
+import { isAvailable } from "@/lib/catalog";
+import { DELIVERY, type Product } from "@/lib/products";
 
-export function QuickAdd({ product, className = "" }: { product: Product; className?: string }) {
+function SoldOutButton({ className = "" }: { className?: string }) {
+  return (
+    <button type="button" disabled className={`btn btn-primary cursor-not-allowed opacity-55 ${className}`}>
+      Sold out
+    </button>
+  );
+}
+
+export function QuickAdd({ product: base, className = "" }: { product: Product; className?: string }) {
+  const product = useLiveProduct(base);
   const { add } = useCart();
   const [added, setAdded] = useState(false);
   const defaultSize = product.sizes[product.sizes.length - 1];
+
+  if (!isAvailable(product)) return <SoldOutButton className={className} />;
 
   return (
     <button
@@ -34,7 +47,9 @@ export function QuickAdd({ product, className = "" }: { product: Product; classN
   );
 }
 
-export function ProductPurchasePanel({ product }: { product: Product }) {
+export function ProductPurchasePanel({ product: base }: { product: Product }) {
+  const product = useLiveProduct(base);
+  const available = isAvailable(product);
   const { add } = useCart();
   const [sizeId, setSizeId] = useState(product.sizes[product.sizes.length - 1].id);
   const [qty, setQty] = useState(1);
@@ -107,14 +122,20 @@ export function ProductPurchasePanel({ product }: { product: Product }) {
           </button>
         </div>
 
-        <button type="button" onClick={() => add(size.id, qty)} className="btn btn-primary flex-1">
-          <Bag className="size-4" />
-          Add to cart · {formatPrice(size.price * qty)}
-        </button>
+        {available ? (
+          <button type="button" onClick={() => add(size.id, qty)} className="btn btn-primary flex-1">
+            <Bag className="size-4" />
+            Add to cart · {formatPrice(size.price * qty)}
+          </button>
+        ) : (
+          <SoldOutButton className="flex-1" />
+        )}
       </div>
 
       <p className="mt-4 text-center text-xs text-abyss-800/55">
-        Free delivery and 10% off on any 3 jars · Blended fresh, delivered chilled
+        {available
+          ? `Free local delivery on orders over ${formatPrice(DELIVERY.freeOver)} · Blended fresh, delivered chilled`
+          : "This flavour is sold out for now — the next small batch is on its way."}
       </p>
     </div>
   );

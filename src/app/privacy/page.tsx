@@ -21,7 +21,7 @@ export default function PrivacyPage() {
             <>
               <p>
                 When you place an order: your name, email, phone number, delivery address and any
-                notes you add. Payment card details are entered directly with Stripe and never touch
+                notes you add. Checkout and payment are handled by Shopify; card details are entered directly with Shopify and never touch
                 our servers.
               </p>
               <p>
@@ -48,7 +48,7 @@ export default function PrivacyPage() {
           heading: "Who we share it with",
           body: (
             <p>
-              Our payment processor (Stripe) and our email provider. Each of them only receives the
+              Shopify, which runs our checkout and processes payments, and our email provider. Each of them only receives the
               part they need to do their job — we deliver orders ourselves, so no carrier ever sees
               your address. We never sell or rent your
               details to anyone.
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
           heading: "Cookies",
           body: (
             <p>
-              We keep your cart in your browser&apos;s local storage so it survives a refresh. Stripe
+              We keep your cart in your browser&apos;s local storage so it survives a refresh. Shopify
               sets its own cookies during checkout for fraud prevention. Clearing your browser data
               removes both.
             </p>

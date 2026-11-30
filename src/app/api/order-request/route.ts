@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   }
 
   // Re-price on the server from our own catalogue. The browser tells us *what*
-  // is in the cart, never what it costs — same rule the Stripe route follows.
+  // is in the cart, never what it costs — same rule the Shopify checkout route follows.
   const totals = priceCart(Array.isArray(body.lines) ? body.lines : []);
   if (totals.jars === 0) {
     return NextResponse.json({ error: "Your cart is empty." }, { status: 400 });

@@ -13,10 +13,6 @@ export const site = {
     facebook: "https://facebook.com/",
     tiktok: "https://tiktok.com/",
   },
-  promo: {
-    code: "SEAMOSS20",
-    label: "20% off your first order",
-  },
 } as const;
 
 export type NavLink = {
@@ -47,8 +43,8 @@ export const nav: readonly NavItem[] = [
 ];
 
 export const announcements = [
-  "20% off your first order — code SEAMOSS20",
-  "Buy 3 jars, get free local delivery",
+  "Free local delivery on orders over $72",
+  "Delivering across Broward & Dade County",
   "100% organic · Wildcrafted in Jamaica",
   "Small-batch made · No fillers, ever",
 ] as const;

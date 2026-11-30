@@ -5,11 +5,13 @@ import { useCart } from "./cart-provider";
 import { CheckoutButton } from "./checkout-button";
 import { Close, Minus, Plus, Truck } from "./icons";
 import { formatPrice } from "@/lib/cart";
-import { BUNDLE, findSize } from "@/lib/products";
+import { findSize } from "@/lib/products";
+import { useLiveProducts } from "./catalog-provider";
 import { ProductThumb } from "./product-shot";
 
 export function CartDrawer() {
   const { isOpen, closeCart, totals, setQty, remove } = useCart();
+  const live = useLiveProducts();
 
   return (
     <div
@@ -61,23 +63,21 @@ export function CartDrawer() {
         ) : (
           <>
             <div className="flex-1 overflow-y-auto px-6 py-5">
-              {!totals.freeShipping && (
+              {totals.toFreeDelivery > 0 ? (
                 <div className="mb-5 rounded-md border border-gold-400/40 bg-gold-200/40 px-4 py-3 text-xs leading-relaxed text-abyss-900">
                   <Truck className="mr-1.5 inline size-4 -translate-y-px" />
-                  Add <strong>{totals.jarsToBundle}</strong> more{" "}
-                  {totals.jarsToBundle === 1 ? "jar" : "jars"} for free delivery and{" "}
-                  {BUNDLE.discountPct}% off.
+                  Add <strong>{formatPrice(totals.toFreeDelivery)}</strong> more for free local
+                  delivery.
                 </div>
-              )}
-              {totals.freeShipping && (
+              ) : (
                 <div className="mb-5 rounded-md border border-reef-400/40 bg-reef-100 px-4 py-3 text-xs font-medium text-reef-600">
-                  Bundle unlocked — free delivery and {BUNDLE.discountPct}% off applied.
+                  Free local delivery unlocked.
                 </div>
               )}
 
               <ul className="space-y-4">
                 {totals.lines.map((line) => {
-                  const match = findSize(line.sizeId);
+                  const match = findSize(line.sizeId, live);
                   return (
                     <li key={line.sizeId} className="flex gap-4 rounded-md bg-white p-3 shadow-sm">
                       {match && <ProductThumb product={match.product} className="size-20 shrink-0" />}
@@ -85,6 +85,11 @@ export function CartDrawer() {
                         <div>
                           <p className="text-sm font-semibold">{line.name}</p>
                           <p className="text-xs text-abyss-800/60">{line.sizeLabel}</p>
+                          {!line.available && (
+                            <p className="mt-1 text-xs font-semibold text-flame-700">
+                              Sold out — please remove
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-1 rounded-full border border-flame-100">
@@ -125,23 +130,11 @@ export function CartDrawer() {
             </div>
 
             <footer className="space-y-3 border-t border-flame-100 bg-white px-6 py-5">
-              <Row label="Subtotal" value={formatPrice(totals.subtotal)} />
-              {totals.discount > 0 && (
-                <Row
-                  label={`Bundle discount (${BUNDLE.discountPct}%)`}
-                  value={`− ${formatPrice(totals.discount)}`}
-                  accent
-                />
-              )}
-              <Row
-                label="Delivery"
-                value={totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}
-                accent={totals.shipping === 0}
-              />
+              <Row label="Delivery" value="Calculated at checkout" />
               <div className="flex items-baseline justify-between border-t border-flame-100 pt-3">
-                <span className="font-display text-lg">Total</span>
+                <span className="font-display text-lg">Subtotal</span>
                 <span className="font-display text-2xl tabular-nums">
-                  {formatPrice(totals.total)}
+                  {formatPrice(totals.subtotal)}
                 </span>
               </div>
               <CheckoutButton />

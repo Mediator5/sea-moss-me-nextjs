@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  images: {
+    // Product photos are served from Shopify, so a new photo uploaded in the
+    // Shopify admin shows on the site without a deploy.
+    remotePatterns: [{ protocol: "https", hostname: "cdn.shopify.com", pathname: "/s/files/**" }],
+  },
+
   async redirects() {
     return [
       // The ingredient library was renamed to Nature's Wisdom. Keep the old

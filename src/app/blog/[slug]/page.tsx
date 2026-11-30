@@ -106,8 +106,8 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
             <p className="eyebrow text-gold-300">Put it into practice</p>
             <h2 className="mt-4 text-2xl">Start with a jar of the real thing</h2>
             <p className="mt-3 text-sm leading-relaxed text-sand-100/85">
-              Wildcrafted in Jamaica, blended in small batches, delivered chilled. 20% off your
-              first order with code SEAMOSS20.
+              Wildcrafted in Jamaica, blended in small batches, delivered chilled. Free local
+              delivery on orders over $72.
             </p>
             <Link href="/products" className="btn btn-gold mt-7">
               Shop the flavours <ArrowRight className="size-4" />

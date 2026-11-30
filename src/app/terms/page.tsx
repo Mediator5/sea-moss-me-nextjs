@@ -31,8 +31,8 @@ export default function TermsPage() {
             <p>
               We deliver locally in Broward and Dade County — these are the only places we deliver
               to. Nothing is blended until your order is
-              confirmed, and we agree the delivery day with you when we reply. Delivery is $8.95; any
-              order of three jars or more is delivered free.
+              confirmed, and we agree the delivery day with you when we reply. Delivery is $5.99; any
+              order of $72 or more is delivered free.
             </p>
           ),
         },

@@ -6,8 +6,9 @@ import { Reveal } from "@/components/reveal";
 import { SectionHeading } from "@/components/section";
 import { JarIngredients } from "@/components/jar-ingredients";
 import { ArrowRight, Check } from "@/components/icons";
-import { products } from "@/lib/products";
 import { formatPrice } from "@/lib/cart";
+import { getLiveProducts } from "@/lib/live-products";
+import { DELIVERY } from "@/lib/products";
 
 export const metadata: Metadata = {
   title: "Shop sea moss gel",
@@ -16,7 +17,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/products" },
 };
 
-export default function ProductsPage() {
+export default async function ProductsPage() {
+  const products = await getLiveProducts();
   return (
     <>
       <section className="relative isolate overflow-hidden bg-reef-500 pt-20 pb-24 text-sand-50">
@@ -44,7 +46,7 @@ export default function ProductsPage() {
             batches and delivered chilled.
           </p>
           <ul className="mt-9 flex flex-wrap justify-center gap-x-7 gap-y-3 text-sm text-sand-100/80">
-            {["Vegan & gluten-free", "No added sugar", "No fillers or gelatine", "Free delivery on 3 jars"].map(
+            {["Vegan & gluten-free", "No added sugar", "No fillers or gelatine", `Free delivery over ${formatPrice(DELIVERY.freeOver)}`].map(
               (item) => (
                 <li key={item} className="flex items-center gap-2">
                   <Check className="size-4 text-gold-300" /> {item}

@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart-provider";
 import { ProductThumb } from "@/components/product-shot";
 import { ArrowRight, Check, Leaf, Shield, Truck } from "@/components/icons";
-import { formatPrice } from "@/lib/cart";
-import { BUNDLE, findSize } from "@/lib/products";
+import { estimateOrder, formatPrice } from "@/lib/cart";
+import { findSize } from "@/lib/products";
 import { site } from "@/lib/site";
 
 const field =
@@ -382,24 +382,21 @@ export default function CheckoutPage() {
 
                 <dl className="space-y-3 border-t border-flame-100 px-7 py-5 text-sm">
                   <Row label={`Subtotal (${totals.jars} jars)`} value={formatPrice(totals.subtotal)} />
-                  {totals.discount > 0 && (
-                    <Row
-                      label={`Bundle discount (${BUNDLE.discountPct}%)`}
-                      value={`− ${formatPrice(totals.discount)}`}
-                      accent
-                    />
-                  )}
                   <Row
                     label="Delivery"
-                    value={totals.shipping === 0 ? "Free" : formatPrice(totals.shipping)}
-                    accent={totals.shipping === 0}
+                    value={
+                      estimateOrder(totals).delivery === 0
+                        ? "Free"
+                        : formatPrice(estimateOrder(totals).delivery)
+                    }
+                    accent={estimateOrder(totals).delivery === 0}
                   />
                 </dl>
 
                 <div className="flex items-baseline justify-between border-t border-flame-100 px-7 py-5">
                   <span className="font-display text-lg">Estimated total</span>
                   <span className="font-display text-3xl tabular-nums">
-                    {formatPrice(totals.total)}
+                    {formatPrice(estimateOrder(totals).total)}
                   </span>
                 </div>
 

@@ -1,14 +1,16 @@
 export type FlavorKey = "alkaline" | "berry" | "golden" | "tropical";
 
 export type ProductSize = {
-  /** Stable id used by the cart and by Stripe line items. */
+  /** Stable id used by the cart. */
   id: string;
   label: string;
   ounces: number;
-  /** Price in cents. Change these to your real prices. */
+  /** Price in cents. Fallback only — the live price comes from Shopify. */
   price: number;
   compareAt?: number;
   servings: string;
+  /** Shopify variant id, filled in from the live catalogue (src/lib/catalog.ts). */
+  variantId?: string;
 };
 
 export type Product = {
@@ -33,14 +35,16 @@ export type Product = {
   accent: string;
   accentSoft: string;
   gradient: [string, string];
+  /** Set from Shopify stock. Undefined means "not known", which counts as in stock. */
+  available?: boolean;
 };
 
 /**
  * ---------------------------------------------------------------------------
  * PRICING — in cents. 3000 = $30.00.
- * Change the number here and the whole site (cards, product pages, cart and
- * Stripe checkout) follows automatically. To add a second size later, return
- * another object from SIZES with its own id, label, ounces and price.
+ * These are FALLBACKS. Live prices, photos and stock come from Shopify (see
+ * src/lib/shopify.ts) — change a price in the Shopify admin, not here. These
+ * values are only shown if Shopify cannot be reached.
  * ---------------------------------------------------------------------------
  */
 const SIZES = (price: number, slug: string): ProductSize[] => [
@@ -168,25 +172,23 @@ export const products: Product[] = [
 
 export const getProduct = (slug: string) => products.find((p) => p.slug === slug);
 
-export const findSize = (sizeId: string) => {
-  for (const product of products) {
+export const findSize = (sizeId: string, list: Product[] = products) => {
+  for (const product of list) {
     const size = product.sizes.find((s) => s.id === sizeId);
     if (size) return { product, size };
   }
   return null;
 };
 
-/** Bundle rules — mirrored on the server before checkout. */
-export const BUNDLE = {
-  /** Jars needed to unlock free local delivery + the bundle discount. */
-  threshold: 3,
-  /** Percentage off the subtotal once the threshold is met. */
-  discountPct: 10,
-  /** Flat local-delivery fee in cents below the threshold. */
-  shipping: 895,
-} as const;
-
-export const FIRST_ORDER = {
-  code: "SEAMOSS20",
-  discountPct: 20,
+/**
+ * Local delivery, for the copy on the site only (cart nudge, FAQ, terms).
+ * Shopify charges the real rate at checkout from its own delivery settings —
+ * if these change, update them in Shopify first, then here.
+ */
+export const DELIVERY = {
+  /** Cents. */
+  fee: 599,
+  /** Orders at or above this subtotal deliver free. Cents. */
+  freeOver: 7200,
+  area: "Broward & Dade County",
 } as const;

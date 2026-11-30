@@ -8,6 +8,8 @@ import { site } from "@/lib/site";
 import { AnnouncementBar } from "@/components/announcement-bar";
 import { CartDrawer } from "@/components/cart-drawer";
 import { CartProvider } from "@/components/cart-provider";
+import { CatalogProvider } from "@/components/catalog-provider";
+import { getCatalog } from "@/lib/shopify";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
@@ -49,10 +51,14 @@ export const viewport: Viewport = {
   themeColor: "#318b98",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Live prices, photos and stock from Shopify, re-read at most once a minute.
+  const catalog = await getCatalog();
+
   return (
     <html lang="en">
       <body className="antialiased">
+        <CatalogProvider catalog={catalog}>
         <CartProvider>
           <a
             href="#main"
@@ -66,6 +72,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SiteFooter />
           <CartDrawer />
         </CartProvider>
+        </CatalogProvider>
       </body>
     </html>
   );

@@ -8,6 +8,8 @@ import { Reveal } from "@/components/reveal";
 import { SectionHeading } from "@/components/section";
 import { ArrowRight, Check, Leaf, Shield, Truck } from "@/components/icons";
 import { ingredientsForProduct } from "@/lib/ingredients";
+import { isAvailable } from "@/lib/catalog";
+import { getLiveProducts } from "@/lib/live-products";
 import { getProduct, products } from "@/lib/products";
 import { site } from "@/lib/site";
 
@@ -39,10 +41,13 @@ const guarantees = [
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = getProduct(slug);
+  const live = await getLiveProducts();
+  const product = live.find((p) => p.slug === slug);
   if (!product) notFound();
 
-  const related = products.filter((p) => p.slug !== product.slug).slice(0, 3);
+  const available = isAvailable(product);
+  const badge = available ? product.badge : "Sold out";
+  const related = live.filter((p) => p.slug !== product.slug).slice(0, 3);
   const jarIngredients = ingredientsForProduct(product.slug);
 
   const jsonLd = {
@@ -57,7 +62,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       name: s.label,
       price: (s.price / 100).toFixed(2),
       priceCurrency: "USD",
-      availability: "https://schema.org/InStock",
+      availability: available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       url: `${site.url}/products/${product.slug}`,
     })),
   };
@@ -92,12 +97,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               sizes="(min-width: 1024px) 46vw, 92vw"
               className="aspect-4/5 rounded-2xl sm:aspect-square lg:aspect-4/5"
             />
-            {product.badge && (
+            {badge && (
               <span
                 className="absolute top-5 left-5 rounded-full px-3.5 py-1.5 text-[10px] font-bold tracking-[0.12em] text-white uppercase"
                 style={{ backgroundColor: product.accent }}
               >
-                {product.badge}
+                {badge}
               </span>
             )}
           </div>

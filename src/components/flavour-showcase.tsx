@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { products } from "@/lib/products";
 import { formatPrice } from "@/lib/cart";
+import { isAvailable } from "@/lib/catalog";
+import { getLiveProducts } from "@/lib/live-products";
 import { QuickAdd } from "./add-to-cart";
 import { ArrowRight } from "./icons";
 import { ProductShot } from "./product-shot";
@@ -13,7 +14,8 @@ import { Reveal } from "./reveal";
  * the mono labels of the "By the numbers" panel. Each card glows in its own
  * flavour colour on hover.
  */
-export function FlavourShowcase() {
+export async function FlavourShowcase() {
+  const products = await getLiveProducts();
   return (
     <section
       aria-labelledby="flavours-title"
@@ -59,6 +61,7 @@ export function FlavourShowcase() {
         <ul className="mt-14 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {products.map((p, i) => {
             const glow = p.gradient[1];
+            const badge = isAvailable(p) ? p.badge : "Sold out";
             return (
               <Reveal key={p.slug} as="li" delay={i * 90} className="h-full">
                 <article
@@ -67,12 +70,12 @@ export function FlavourShowcase() {
                 >
                   <div className="flex h-12 items-center justify-between px-5 font-mono text-[10px] tracking-[0.2em] text-sand-100/45 uppercase">
                     <span>{String(i + 1).padStart(2, "0")}</span>
-                    {p.badge ? (
+                    {badge ? (
                       <span
                         className="rounded-full px-2.5 py-1 font-sans text-[10px] font-bold tracking-[0.12em] text-white"
                         style={{ backgroundColor: p.accent }}
                       >
-                        {p.badge}
+                        {badge}
                       </span>
                     ) : (
                       <span>{p.sizes[0].ounces} oz</span>
