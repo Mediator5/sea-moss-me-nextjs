@@ -15,7 +15,7 @@ export function Hero() {
   return (
     <section className="relative isolate overflow-hidden bg-reef-500 text-sand-50">
       <Image
-        src="/images/hero.jpg"
+        src="/images/hero-collection.jpg"
         alt="Sea moss gel in a glass jar on a sunlit rock above the Jamaican shoreline"
         width={2000}
         height={1125}

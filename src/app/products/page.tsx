@@ -23,7 +23,7 @@ export default async function ProductsPage() {
     <>
       <section className="relative isolate overflow-hidden bg-reef-500 pt-20 pb-24 text-sand-50">
         <Image
-          src="/images/showcase.jpg"
+          src="/images/showcase-collection.jpg"
           alt=""
           aria-hidden
           width={2000}

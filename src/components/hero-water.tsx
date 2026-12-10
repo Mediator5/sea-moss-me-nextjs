@@ -20,7 +20,7 @@ import { useEffect, useRef } from "react";
  * available, and paused while the hero is off screen.
  */
 
-const IMAGE_SRC = "/images/hero.jpg";
+const IMAGE_SRC = "/images/hero-collection.jpg";
 const MASK_SRC = "/images/hero-water-mask.png";
 const IMAGE_W = 2000;
 const IMAGE_H = 1125;

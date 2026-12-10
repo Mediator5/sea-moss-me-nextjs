@@ -15,7 +15,9 @@ export function applyCatalog(catalog: Catalog, list: Product[] = baseProducts): 
     if (!entry) return product;
     return {
       ...product,
-      image: entry.image ?? product.image,
+      // Jar photos come from the site (black-lid jars, Dec 2026) until the Shopify
+      // product photos are replaced too; switch back to `entry.image ?? product.image` then.
+      image: product.image,
       available: entry.available,
       sizes: product.sizes.map((size, i) =>
         i === 0
