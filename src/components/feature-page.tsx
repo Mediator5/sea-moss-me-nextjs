@@ -155,7 +155,7 @@ export function ExploreMore({ current }: { current: (typeof pages)[number]["href
               </p>
               <h3 className="mt-2 text-xl text-white">Find your jar</h3>
               <p className="mt-2.5 leading-relaxed text-white/90">
-                Four flavours, one wildcrafted Jamaican base.
+                Five flavours, one wildcrafted Jamaican base.
               </p>
               <span className="mt-auto inline-flex items-center gap-2 pt-7 text-sm font-semibold text-white">
                 Shop now

@@ -9,7 +9,7 @@ import { ArrowRight, Leaf, Shield, Wave } from "@/components/icons";
 import { ingredientLibrary } from "@/lib/ingredients";
 
 /**
- * The homepage: the hero, the four flavours straight underneath, then the
+ * The homepage: the hero, the five flavours straight underneath, then the
  * numbers, our commitments and what customers say. The brand story, the
  * Doctor Bird and the sea moss explainer live on their own pages.
  */
@@ -48,7 +48,7 @@ const next = [
   {
     href: "/products",
     eyebrow: "The flavours",
-    title: "Four jars, one wildcrafted base",
+    title: "Five jars, one wildcrafted base",
     copy: "Pick the one that matches what your body is asking for.",
   },
 ];

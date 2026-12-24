@@ -13,7 +13,7 @@ import { DELIVERY } from "@/lib/products";
 export const metadata: Metadata = {
   title: "Shop sea moss gel",
   description:
-    "Four small-batch flavours of wildcrafted Jamaican sea moss gel — Alkaline Me, Beets and Berry Me, Golden Me and Tropical Me.",
+    "Five small-batch flavours of wildcrafted Jamaican sea moss gel — Alkaline Me, Beets and Berry Me, Golden Me, Tropical Me and Mango Me.",
   alternates: { canonical: "/products" },
 };
 
@@ -42,7 +42,7 @@ export default async function ProductsPage() {
             Pick your jar
           </h1>
           <p className="mx-auto mt-6 max-w-xl leading-relaxed text-sand-100/85">
-            Same wildcrafted Jamaican base, four different jobs. Every jar is made to order in small
+            Same wildcrafted Jamaican base, five different jobs. Every jar is made to order in small
             batches and delivered chilled.
           </p>
           <ul className="mt-9 flex flex-wrap justify-center gap-x-7 gap-y-3 text-sm text-sand-100/80">
@@ -58,7 +58,7 @@ export default async function ProductsPage() {
       </section>
 
       <section className="py-20 sm:py-24">
-        <div className="container-page grid gap-7 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="container-page grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((product, i) => (
             <Reveal key={product.slug} delay={i * 80} className="h-full">
               <ProductCard product={product} priority={i < 2} />

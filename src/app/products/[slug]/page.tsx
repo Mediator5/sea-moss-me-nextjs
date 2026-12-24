@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductPurchasePanel } from "@/components/add-to-cart";
+import { DeliveryChecker } from "@/components/delivery-checker";
 import { ProductShot } from "@/components/product-shot";
 import { ProductCard } from "@/components/product-card";
 import { Reveal } from "@/components/reveal";
@@ -117,6 +118,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <div className="mt-8">
               <ProductPurchasePanel product={product} />
             </div>
+
+            <DeliveryChecker className="mt-6" />
 
             <ul className="mt-8 space-y-3">
               {guarantees.map(({ icon: Icon, text }) => (

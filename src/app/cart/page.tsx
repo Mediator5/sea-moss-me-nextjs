@@ -9,6 +9,7 @@ import { useLiveProducts } from "@/components/catalog-provider";
 import { formatPrice } from "@/lib/cart";
 import { isAvailable } from "@/lib/catalog";
 import { findSize } from "@/lib/products";
+import { DeliveryChecker } from "@/components/delivery-checker";
 
 export default function CartPage() {
   const { totals, setQty, remove, ready, add } = useCart();
@@ -23,7 +24,7 @@ export default function CartPage() {
           <div className="mt-10 rounded-xl border border-white/70 bg-white p-12 text-center text-abyss-900">
             <p className="font-display text-2xl">Nothing in here yet</p>
             <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-abyss-800/65">
-              Four small-batch flavours, all made from the same wildcrafted Jamaican moss.
+              Five small-batch flavours, all made from the same wildcrafted Jamaican moss.
             </p>
             <Link href="/products" className="btn btn-primary mt-8">
               Browse the flavours
@@ -160,6 +161,8 @@ export default function CartPage() {
                   </li>
                 </ul>
               </div>
+
+              <DeliveryChecker className="mt-5" />
 
               <p className="mt-5 text-center text-xs text-white">
                 Prefer to order by email?{" "}

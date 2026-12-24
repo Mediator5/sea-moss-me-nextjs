@@ -9,7 +9,7 @@ import { ProductShot } from "./product-shot";
 import { Reveal } from "./reveal";
 
 /**
- * The four flavours, straight under the homepage hero. Orange ground with
+ * The five flavours, straight under the homepage hero. Orange ground with
  * deep-teal cards — the same coral-and-teal pairing as "Our commitment" — and
  * the mono labels of the "By the numbers" panel. Each card glows in its own
  * flavour colour on hover.
@@ -42,7 +42,7 @@ export async function FlavourShowcase() {
               The flavours
             </p>
             <h2 id="flavours-title" className="mt-4 text-4xl leading-[1.08] sm:text-5xl">
-              Four flavours. <span className="text-gold-200">One wildcrafted base.</span>
+              Five flavours. <span className="text-gold-200">One wildcrafted base.</span>
             </h2>
             <p className="mt-5 text-base leading-relaxed text-white sm:text-lg">
               Every jar starts with the same hand-harvested Jamaican sea moss, blended with real
@@ -58,7 +58,7 @@ export async function FlavourShowcase() {
           </Link>
         </div>
 
-        <ul className="mt-14 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {products.map((p, i) => {
             const glow = p.gradient[1];
             const badge = isAvailable(p) ? p.badge : "Sold out";

@@ -85,7 +85,7 @@ export default function IngredientsPage() {
                 Read Sea Moss 101 <ArrowRight className="size-4" />
               </Link>
               <Link href="/products" className="btn btn-ghost-light">
-                See the four jars
+                See the five jars
               </Link>
             </div>
           </Reveal>

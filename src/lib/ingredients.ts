@@ -401,7 +401,7 @@ export const ingredientLibrary: Ingredient[] = [
       },
     ],
     tags: ["Immunity", "Skin & hair"],
-    inJars: ["tropical-me"],
+    inJars: ["tropical-me", "mango-me"],
     color: "#d9812a",
   },
   {

@@ -27,7 +27,7 @@ export const faqs = [
   },
   {
     q: "Does it taste like the ocean?",
-    a: "Properly prepared sea moss is close to neutral — faintly oceanic at most. What you actually taste is the fruit or spice blended into it. Alkaline Me is grassy with a lime finish, Golden Me is warm and spiced with a citrus lift, Beets and Berry Me is tart like a dark fruit compote, and Tropical Me tastes like holiday. If a sea moss gel tastes strongly of the sea, it usually wasn't rinsed properly.",
+    a: "Properly prepared sea moss is close to neutral — faintly oceanic at most. What you actually taste is the fruit or spice blended into it. Alkaline Me is grassy with a lime finish, Golden Me is warm and spiced with a citrus lift, Beets and Berry Me is tart like a dark fruit compote, Tropical Me tastes like holiday, and Mango Me is sweet ripe mango with a bright lime finish. If a sea moss gel tastes strongly of the sea, it usually wasn't rinsed properly.",
   },
   {
     q: "Why does sea moss come in different colours?",

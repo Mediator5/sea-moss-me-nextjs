@@ -1,4 +1,4 @@
-export type FlavorKey = "alkaline" | "berry" | "golden" | "tropical";
+export type FlavorKey = "alkaline" | "berry" | "golden" | "tropical" | "mango";
 
 export type ProductSize = {
   /** Stable id used by the cart. */
@@ -148,7 +148,7 @@ export const products: Product[] = [
     blurb:
       "A bright, enzyme-rich fruit blend that supports digestion while delivering a taste of the islands.",
     description: [
-      "Our newest jar, and the easiest one to love. Four tropical fruits grown a short drive from where the moss is harvested — coconut, mango, papaya and pineapple.",
+      "The easiest jar to love. Four tropical fruits grown a short drive from where the moss is harvested — coconut, mango, papaya and pineapple.",
       "Pineapple and papaya both bring natural digestive enzymes, so it is as functional as it is delicious. Available for a limited run.",
     ],
     ingredients: ["Coconut", "Mango", "Papaya", "Pineapple"],
@@ -167,6 +167,34 @@ export const products: Product[] = [
     accent: "#d9812a",
     accentSoft: "#fcecd9",
     gradient: ["#a3550f", "#eda85f"],
+  },
+  {
+    slug: "mango-me",
+    name: "Mango Me",
+    flavor: "mango",
+    tagline: "Mango · Lime",
+    blurb:
+      "Real fruit, no fillers: ripe mango folded into wildcrafted sea moss gel, with vitamin C in every spoonful.",
+    description: [
+      "Mango Me is the simplest jar in the range. Ripe mango is blended into wildcrafted Jamaican sea moss gel with a squeeze of lime and nothing else, so the fruit carries the flavour on its own.",
+      "Mango brings vitamin C and natural sweetness without any added sugar. Take it straight off the spoon, stir it into a smoothie, or spread it over yoghurt and oats.",
+    ],
+    ingredients: ["Mango"],
+    fullIngredients:
+      "Organic wildcrafted Jamaican sea moss (Genus Gracilaria), spring water, mango, lime.",
+    benefits: [
+      { title: "Vitamin C", copy: "Mango is one of the richest everyday fruit sources of vitamin C." },
+      { title: "Digestion", copy: "Sea moss mucilage and ripe fruit fibre are gentle on the gut." },
+      { title: "Hydration", copy: "Sea moss minerals help the body hold on to the water it takes in." },
+    ],
+    badge: "New",
+    bestFor: "Digestion · Hydration · Gut Health",
+    taste: "Sweet ripe mango with a bright lime finish",
+    sizes: SIZES(3000, "mango-me"),
+    image: "/images/products/mango-me-jar-photo.jpg",
+    accent: "#d9770f",
+    accentSoft: "#fdefd5",
+    gradient: ["#a65a06", "#f4b43c"],
   },
 ];
 

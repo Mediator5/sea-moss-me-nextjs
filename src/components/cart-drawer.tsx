@@ -54,7 +54,7 @@ export function CartDrawer() {
           <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center">
             <p className="font-display text-2xl">Nothing in here yet</p>
             <p className="text-sm text-abyss-800/70">
-              Four flavours, all made from the same wildcrafted Jamaican moss.
+              Five flavours, all made from the same wildcrafted Jamaican moss.
             </p>
             <Link href="/products" onClick={closeCart} className="btn btn-primary">
               Browse the flavours
